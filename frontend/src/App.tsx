@@ -5,6 +5,7 @@ import { Layout } from './components/layout';
 import { HomePage } from './pages/HomePage';
 import { AdminPage } from './pages/AdminPage';
 import { useWalletStore } from './stores/wallet';
+import { useWallet } from './hooks/useWallet';
 import { contractService } from './services/contract';
 
 const queryClient = new QueryClient({
@@ -46,10 +47,16 @@ function DevWalletBootstrap() {
   return null;
 }
 
+function WalletBootstrap() {
+  useWallet();
+  return null;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <WalletBootstrap />
         <DevWalletBootstrap />
         <Layout>
           <Routes>

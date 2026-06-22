@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useWalletStore } from '../stores/wallet';
 import { useBSCWallet } from './useBSCWallet';
 import { useBSCWalletConnect } from './useBSCWalletConnect';
@@ -10,6 +10,53 @@ export function useWallet() {
   const store = useWalletStore();
   const metamask = useBSCWallet();
   const walletConnect = useBSCWalletConnect();
+  const [hydrated, setHydrated] = useState(() => useWalletStore.persist.hasHydrated());
+
+  useEffect(() => {
+    if (hydrated) return;
+    return useWalletStore.persist.onFinishHydration(() => setHydrated(true));
+  }, [hydrated]);
+
+  // Restore wallet session after page refresh (persist only saves connectionType)
+  useEffect(() => {
+    if (!hydrated || store.connected) return;
+
+    const { connectionType } = store;
+
+    if (connectionType === 'walletconnect') {
+      if (walletConnect.address && walletConnect.provider && walletConnect.signer) {
+        store.setConnected({
+          address: walletConnect.address,
+          signer: walletConnect.signer,
+          provider: walletConnect.provider,
+          connectionType: 'walletconnect',
+        });
+      }
+      return;
+    }
+
+    if (connectionType === 'metamask' || connectionType === null) {
+      if (metamask.address && metamask.provider && metamask.signer) {
+        store.setConnected({
+          address: metamask.address,
+          signer: metamask.signer,
+          provider: metamask.provider,
+          connectionType: 'metamask',
+        });
+      }
+    }
+  }, [
+    hydrated,
+    store.connected,
+    store.connectionType,
+    metamask.address,
+    metamask.provider,
+    metamask.signer,
+    walletConnect.address,
+    walletConnect.provider,
+    walletConnect.signer,
+    store,
+  ]);
 
   const refreshBalances = useCallback(async () => {
     if (!store.address) return;
