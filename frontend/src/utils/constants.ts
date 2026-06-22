@@ -27,7 +27,7 @@ export const USDT_TOKEN =
 export const OTC_CONTRACT =
   import.meta.env.VITE_OTC_CONTRACT ||
   import.meta.env.VITE_OTC_CONTRACT_MAINNET ||
-  (import.meta.env.VITE_DEV_MODE === 'true' ? '' : '');
+  (import.meta.env.VITE_DEV_MODE === 'true' ? '' : '0xa294ac50d84e733e19cc864f0926234f784cb16d');
 
 export const TOKENS = {
   usdt: {
