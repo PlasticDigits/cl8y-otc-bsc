@@ -12,7 +12,11 @@ export function useBSCWallet() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (): Promise<{
+    address: string;
+    provider: ethers.BrowserProvider;
+    signer: ethers.JsonRpcSigner;
+  } | null> => {
     setIsConnecting(true);
     setError(null);
     try {
@@ -22,9 +26,11 @@ export function useBSCWallet() {
       setSigner(sig);
       const network = await prov.getNetwork();
       setChainId(Number(network.chainId));
+      return { address: addr, provider: prov, signer: sig };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to connect wallet';
       setError(errorMessage);
+      return null;
     } finally {
       setIsConnecting(false);
     }

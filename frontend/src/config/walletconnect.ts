@@ -25,30 +25,36 @@ const bscNetwork: CustomCaipNetwork<'eip155'> = {
 export const networks = [bscNetwork] as [AppKitNetwork, ...AppKitNetwork[]];
 
 let universalConnectorInstance: UniversalConnector | null = null;
+let initPromise: Promise<UniversalConnector> | null = null;
 
 export async function getUniversalConnector(): Promise<UniversalConnector> {
   if (universalConnectorInstance) {
     return universalConnectorInstance;
   }
 
-  universalConnectorInstance = await UniversalConnector.init({
-    projectId,
-    metadata: {
-      name: 'CL8Y OTC Swap',
-      description: 'CL8Y OTC Swap on BSC',
-      url: window.location.origin,
-      icons: [`${window.location.origin}/icon.png`],
-    },
-    networks: [
-      {
-        methods: ['eth_sendTransaction', 'eth_signTransaction', 'eth_sign', 'personal_sign', 'eth_signTypedData'],
-        chains: [bscNetwork as CustomCaipNetwork],
-        events: ['chainChanged', 'accountsChanged'],
-        namespace: 'eip155',
+  if (!initPromise) {
+    initPromise = UniversalConnector.init({
+      projectId,
+      metadata: {
+        name: 'CL8Y OTC Swap',
+        description: 'CL8Y OTC Swap on BSC',
+        url: window.location.origin,
+        icons: [`${window.location.origin}/icon.png`],
       },
-    ],
-  });
+      networks: [
+        {
+          methods: ['eth_sendTransaction', 'eth_signTransaction', 'eth_sign', 'personal_sign', 'eth_signTypedData'],
+          chains: [bscNetwork as CustomCaipNetwork],
+          events: ['chainChanged', 'accountsChanged'],
+          namespace: 'eip155',
+        },
+      ],
+    }).then((instance) => {
+      universalConnectorInstance = instance;
+      return instance;
+    });
+  }
 
-  return universalConnectorInstance;
+  return initPromise;
 }
 

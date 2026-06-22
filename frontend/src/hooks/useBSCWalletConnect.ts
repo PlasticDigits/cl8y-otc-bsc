@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useSyncExternalStore } from 'react';
 import { ethers } from 'ethers';
 import {
   connectWalletConnect,
@@ -6,152 +6,173 @@ import {
   createEIP1193Provider,
 } from '@/services/bsc/walletconnect';
 import { getUniversalConnector } from '@/config/walletconnect';
+import { useWalletStore } from '@/stores/wallet';
 import { BSC_CHAIN_ID } from '@/utils/constants';
 
-export function useBSCWalletConnect() {
-  const [address, setAddress] = useState<string | null>(null);
-  const [provider, setProvider] = useState<ethers.BrowserProvider | null>(null);
-  const [signer, setSigner] = useState<ethers.JsonRpcSigner | null>(null);
-  const [chainId, setChainId] = useState<number | null>(null);
-  const [isConnecting, setIsConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface WCConnection {
+  address: string;
+  provider: ethers.BrowserProvider;
+  signer: ethers.JsonRpcSigner;
+}
 
-  const connect = useCallback(async () => {
-    setIsConnecting(true);
-    setError(null);
+interface WCState {
+  address: string | null;
+  provider: ethers.BrowserProvider | null;
+  signer: ethers.JsonRpcSigner | null;
+  chainId: number | null;
+  isConnecting: boolean;
+  error: string | null;
+}
+
+const wcState: WCState = {
+  address: null,
+  provider: null,
+  signer: null,
+  chainId: null,
+  isConnecting: false,
+  error: null,
+};
+
+const subscribers = new Set<() => void>();
+
+function emit() {
+  subscribers.forEach((fn) => fn());
+}
+
+function setWCState(partial: Partial<WCState>) {
+  Object.assign(wcState, partial);
+  emit();
+}
+
+function subscribeWC(callback: () => void) {
+  subscribers.add(callback);
+  return () => subscribers.delete(callback);
+}
+
+function getWCSnapshot(): WCState {
+  return wcState;
+}
+
+let lifecycleStarted = false;
+
+function initWalletConnectLifecycle() {
+  if (lifecycleStarted) return;
+  lifecycleStarted = true;
+
+  void (async () => {
+    try {
+      const universalConnector = await getUniversalConnector();
+      const session = universalConnector.provider.session;
+
+      if (session) {
+        const accounts = session.namespaces.eip155?.accounts || [];
+        if (accounts.length > 0) {
+          const addr = accounts[0].split(':')[2];
+          if (addr) {
+            const eip1193Provider = createEIP1193Provider(universalConnector);
+            const prov = new ethers.BrowserProvider(eip1193Provider);
+            const sig = await prov.getSigner(addr);
+            const network = await prov.getNetwork();
+            setWCState({
+              address: addr,
+              provider: prov,
+              signer: sig,
+              chainId: Number(network.chainId),
+            });
+            useWalletStore.getState().setConnected({
+              address: addr,
+              signer: sig,
+              provider: prov,
+              connectionType: 'walletconnect',
+            });
+          }
+        }
+      }
+
+      const handleSessionDelete = () => {
+        void disconnectWCInternal();
+        if (useWalletStore.getState().connectionType === 'walletconnect') {
+          useWalletStore.getState().disconnect();
+        }
+      };
+
+      const handleAccountsChanged = (accounts: string[]) => {
+        if (accounts.length > 0) {
+          const account = accounts[0];
+          const addr = account.includes(':') ? account.split(':')[2] : account;
+          setWCState({ address: addr });
+        } else {
+          void disconnectWCInternal();
+        }
+      };
+
+      const handleChainChanged = () => {
+        window.location.reload();
+      };
+
+      universalConnector.provider.on('session_delete', handleSessionDelete);
+      universalConnector.provider.on('accountsChanged', handleAccountsChanged);
+      universalConnector.provider.on('chainChanged', handleChainChanged);
+    } catch {
+      // Ignore init errors
+    }
+  })();
+}
+
+async function disconnectWCInternal() {
+  setWCState({
+    address: null,
+    provider: null,
+    signer: null,
+    chainId: null,
+    error: null,
+  });
+  await disconnectWalletConnect();
+}
+
+export function useBSCWalletConnect() {
+  const state = useSyncExternalStore(subscribeWC, getWCSnapshot, getWCSnapshot);
+
+  useEffect(() => {
+    initWalletConnectLifecycle();
+  }, []);
+
+  const connect = useCallback(async (): Promise<WCConnection | null> => {
+    setWCState({ isConnecting: true, error: null });
     try {
       const { address: addr, provider: prov, signer: sig } = await connectWalletConnect();
-      setAddress(addr);
-      setProvider(prov);
-      setSigner(sig);
       const network = await prov.getNetwork();
-      setChainId(Number(network.chainId));
+      setWCState({
+        address: addr,
+        provider: prov,
+        signer: sig,
+        chainId: Number(network.chainId),
+        isConnecting: false,
+      });
+      return { address: addr, provider: prov, signer: sig };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to connect WalletConnect';
-      setError(errorMessage);
-    } finally {
-      setIsConnecting(false);
+      setWCState({ error: errorMessage, isConnecting: false });
+      return null;
     }
   }, []);
 
-  const disconnectWallet = useCallback(async () => {
-    setAddress(null);
-    setProvider(null);
-    setSigner(null);
-    setChainId(null);
-    await disconnectWalletConnect();
+  const disconnect = useCallback(async () => {
+    await disconnectWCInternal();
   }, []);
 
-  // Auto-connect on mount if session exists
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const universalConnector = await getUniversalConnector();
-        const session = universalConnector.provider.session;
-        
-        if (session) {
-          const accounts = session.namespaces.eip155?.accounts || [];
-          if (accounts.length > 0) {
-            // Extract address from CAIP-10 format
-            const account = accounts[0];
-            const addr = account.split(':')[2];
-            
-            if (addr) {
-              // Create provider from existing session
-              const eip1193Provider = createEIP1193Provider(universalConnector);
-              
-              const prov = new ethers.BrowserProvider(eip1193Provider);
-              const sig = await prov.getSigner(addr);
-              const network = await prov.getNetwork();
-              
-              setAddress(addr);
-              setProvider(prov);
-              setSigner(sig);
-              setChainId(Number(network.chainId));
-            }
-          }
-        }
-      } catch {
-        // Ignore errors on auto-connect
-      }
-    };
-
-    checkSession();
-
-    // Listen for session changes
-    let universalConnector: Awaited<ReturnType<typeof getUniversalConnector>> | null = null;
-    let cleanupFn: (() => void) | null = null;
-
-    const setupListeners = async () => {
-      try {
-        universalConnector = await getUniversalConnector();
-        
-        // Define handler functions
-        const handleSessionDelete = () => {
-          disconnectWallet();
-        };
-
-        const handleAccountsChanged = (accounts: string[]) => {
-          if (accounts.length > 0) {
-            const account = accounts[0];
-            // Extract address from CAIP-10 format if needed
-            const addr = account.includes(':') ? account.split(':')[2] : account;
-            setAddress(addr);
-          } else {
-            disconnectWallet();
-          }
-        };
-
-        const handleChainChanged = () => {
-          window.location.reload();
-        };
-        
-        // Listen for session disconnect
-        universalConnector.provider.on('session_delete', handleSessionDelete);
-
-        // Listen for account changes
-        universalConnector.provider.on('accountsChanged', handleAccountsChanged);
-
-        // Listen for chain changes
-        universalConnector.provider.on('chainChanged', handleChainChanged);
-
-        // Store cleanup function
-        cleanupFn = () => {
-          if (universalConnector) {
-            universalConnector.provider.removeListener('session_delete', handleSessionDelete);
-            universalConnector.provider.removeListener('accountsChanged', handleAccountsChanged);
-            universalConnector.provider.removeListener('chainChanged', handleChainChanged);
-          }
-        };
-      } catch {
-        // Ignore errors
-        cleanupFn = () => {}; // Empty cleanup function
-      }
-    };
-
-    setupListeners();
-
-    // Return cleanup function
-    return () => {
-      if (cleanupFn) {
-        cleanupFn();
-      }
-    };
-  }, [disconnectWallet]);
-
-  const isCorrectNetwork = chainId === BSC_CHAIN_ID;
+  const isCorrectNetwork = state.chainId === BSC_CHAIN_ID;
 
   return {
-    address,
-    provider,
-    signer,
-    chainId,
-    isConnected: !!address && !!signer,
+    address: state.address,
+    provider: state.provider,
+    signer: state.signer,
+    chainId: state.chainId,
+    isConnected: !!state.address && !!state.signer,
     isCorrectNetwork,
-    isConnecting,
-    error,
+    isConnecting: state.isConnecting,
+    error: state.error,
     connect,
-    disconnect: disconnectWallet,
+    disconnect,
   };
 }
-

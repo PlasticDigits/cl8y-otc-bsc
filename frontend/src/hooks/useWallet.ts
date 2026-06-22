@@ -28,12 +28,12 @@ export function useWallet() {
     store.setConnecting(true);
     try {
       if (walletConnect.isConnected) await walletConnect.disconnect();
-      await metamask.connect();
-      if (metamask.address && metamask.signer && metamask.provider) {
+      const result = await metamask.connect();
+      if (result) {
         store.setConnected({
-          address: metamask.address,
-          signer: metamask.signer,
-          provider: metamask.provider,
+          address: result.address,
+          signer: result.signer,
+          provider: result.provider,
           connectionType: 'metamask',
         });
       }
@@ -46,12 +46,12 @@ export function useWallet() {
     store.setConnecting(true);
     try {
       if (metamask.isConnected) await metamask.disconnect();
-      await walletConnect.connect();
-      if (walletConnect.address && walletConnect.signer && walletConnect.provider) {
+      const result = await walletConnect.connect();
+      if (result) {
         store.setConnected({
-          address: walletConnect.address,
-          signer: walletConnect.signer,
-          provider: walletConnect.provider,
+          address: result.address,
+          signer: result.signer,
+          provider: result.provider,
           connectionType: 'walletconnect',
         });
       }
