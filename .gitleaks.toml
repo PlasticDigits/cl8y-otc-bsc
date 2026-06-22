@@ -1,0 +1,43 @@
+[extend]
+useDefault = true
+
+# BIP39-like sequences (12+ lowercase 3–8 letter words in quotes) are not covered by generic gitleaks rules.
+# Scope to app source; tests are allowlisted because they may contain long quoted fixtures.
+[[rules]]
+id = "bip39-like-phrase-frontend-src"
+description = "Quoted BIP39-like multi-word line in frontend app source"
+regex = '''['\"]([a-z]{3,8}(?:\s[a-z]{3,8}){11,})['\"]'''
+path = '''(?i)frontend/src/.*\.(ts|tsx)$'''
+[rules.allowlist]
+paths = [
+  '''.*\.test\.ts$''',
+  '''.*\.test\.tsx$''',
+  '''.*\.spec\.ts$''',
+  '''.*\.spec\.tsx$''',
+]
+
+[allowlist]
+description = "Allow BSC addresses, Foundry deps, and known test fixtures"
+regexTarget = "secret"
+paths = [
+  '''contracts/lib/''',
+  '''node_modules/''',
+  '''\.env\.example$''',
+  '''package-lock\.json$''',
+]
+regexes = [
+  # Anvil / Hardhat default test private keys (well-known, not secrets)
+  '''0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80''',
+  '''0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d''',
+  # BIP39 test mnemonic (well-known)
+  '''abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about''',
+  '''test test test test test test test test test test test junk''',
+  # BSC mainnet token addresses (public)
+  '''0x8F452a1fdd388A45e1080992eFF051b4dd9048d2''',
+  '''0x55d398326f99059fF775485246999027B3197955''',
+  # Mock / placeholder addresses used in tests and dev
+  '''0x0{40}''',
+  '''0x0{39}[0-9a-fA-F]''',
+  '''0xdead[a-f0-9]{36}''',
+  '''0xbeef[a-f0-9]{36}''',
+]
