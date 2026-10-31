@@ -20,7 +20,12 @@ initialize(
 
 | Function | Caller | Description |
 |----------|--------|-------------|
-| `swap(uint256 usdtAmount)` | Anyone | Swap USDT for CL8Y; USDT sent to destination |
+| `swap(uint256 usdtAmount)` | Anyone, while unpaused | Swap USDT for CL8Y; USDT sent to destination |
+| `paused()` | View | Whether new swaps are stopped |
+| `pause()` | Owner or configured pause guardian | Stop new swaps; does not grant any other owner power |
+| `unpause()` | Owner only | Explicitly resume swaps |
+| `pauseGuardian()` | View | Pause-only guardian; zero means disabled |
+| `setPauseGuardian(address)` | Owner only | Set, rotate or revoke the guardian (zero revokes) |
 | `updateRate(uint256 newRate)` | Owner | Set USDT base units per whole CL8Y |
 | `updateDestination(address)` | Owner | Set USDT forward address |
 | `simulateSwap(uint256 usdtIn)` | View | Expected CL8Y output |
@@ -31,6 +36,16 @@ initialize(
 ### CL8Y inventory
 
 Anyone can fund CL8Y by transferring ERC20 CL8Y to the contract address.
+Funding and quotes remain available while paused, as do existing owner-only
+configuration and UUPS upgrades. This contract has no direct withdrawal/exit
+function; none is introduced by the pause change. Existing owner upgrade
+authority remains the recovery route.
+
+The source implementation adds an isolated ERC-7201 namespace rather than
+changing the original storage slots or adding an inherited pause base. A
+legacy proxy defaults to unpaused with no guardian after a compatible upgrade;
+no reinitializer is needed. This describes source capability, not a verified
+upgrade or live pause on BSC. See [pause migration and evidence](security-pause-migration.md).
 
 ### Build & test
 

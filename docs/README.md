@@ -55,4 +55,5 @@ GitLab leftover and is not this slice. Decision:
 - Default: `700000000000000000` = 0.70 USDT per CL8Y
 - `cl8y_out = floor(usdt_in * 10^18 / rate)`
 
-See [contract.md](contract.md) and [frontend.md](frontend.md) for details.
+See [contract.md](contract.md), [pause migration and evidence](security-pause-migration.md)
+and [frontend.md](frontend.md) for details.
